@@ -271,7 +271,7 @@ def main():
                     # Apply adaptive augmentation to each sample based on its mean confidence
                     augmented_unlabeled = []
                     for i in range(unlabeled_images.shape[0]):
-                        img = unlabeled_images[i].cpu().numpy()  # (C, H, W) - removed batch dim
+                        img = unlabeled_images[i].cpu().numpy()  # (C, H, W)
                         mean_confidence = teacher_confidence[i].mean().item()
                         aug_img = adaptive_aug(img, confidence=mean_confidence)
                         augmented_unlabeled.append(torch.from_numpy(aug_img))
