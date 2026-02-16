@@ -1,33 +1,21 @@
 """
-Dataset module: PyTorch dataset for loading 2D slices from 3D volumes.
-
-Supports:
-- Flexible image normalization (CT windowing, min-max, z-score)
-- Augmentation at load time
-- Labeled/unlabeled metadata tracking for SSL
-- Robust error handling with warnings
+Dataset module: Lazy-loading 2D slices from 3D volumes.
 """
 import torch
 from torch.utils.data import Dataset
-from typing import List, Tuple, Optional, Callable, Dict
-import json
+from typing import List, Optional, Callable, Dict
 import numpy as np
+import nibabel as nib
 import logging
 
-from src.data import DatasetDiscovery, SliceExtractor, CTPreprocessor
-
+from src.data import DatasetDiscovery, CTPreprocessor
 
 logger = logging.getLogger(__name__)
 
 
 class SliceDataset(Dataset):
-    """
-    PyTorch dataset for 2D axial slices.
-    
-    Loads 3D medical volumes, extracts 2D axial slices, and caches them.
-    Supports augmentation and labeled/unlabeled metadata.
-    """
-    
+    """Memory-efficient: only index stored, data loaded on demand."""
+
     def __init__(
         self,
         patient_ids: List[str],
@@ -38,21 +26,6 @@ class SliceDataset(Dataset):
         min_slice_coverage: float = 0.0,
         track_label_status: bool = True
     ):
-        """
-        Initialize SliceDataset.
-        
-        Args:
-            patient_ids: List of patient IDs to load
-            discovery: DatasetDiscovery instance with metadata
-            mode: Image normalization mode:
-                - "ct": Hounsfield windowing (default for hepatic vessel)
-                - "minmax": Min-max normalization to [0, 1]
-                - "zscore": Z-score normalization
-            slice_thickness: Load every Nth slice (1=all, 2=every other, etc.)
-            transform: Optional augmentation transform (function or tuple of functions)
-            min_slice_coverage: Min fraction of non-zero labels to keep slice [0.0, 1.0]
-            track_label_status: Track which patients are labeled vs unlabeled
-        """
         self.patient_ids = patient_ids
         self.discovery = discovery
         self.mode = mode
@@ -60,137 +33,105 @@ class SliceDataset(Dataset):
         self.transform = transform
         self.min_slice_coverage = min_slice_coverage
         self.track_label_status = track_label_status
-        
-        # Pre-load all slices and cache
+
         self.slices = []
-        self._load_all_slices()
-    
-    def _load_all_slices(self):
-        """
-        Load and cache all 2D slices from patient volumes.
-        Handles errors gracefully with warnings.
-        """
+        self._build_index()
+
+    def _build_index(self):
+        """Build index of slices without loading any pixel data."""
         loaded_count = 0
         error_count = 0
-        
+
         for patient_id in self.patient_ids:
             try:
-                # Determine if patient is labeled or unlabeled
+                is_labeled = True
                 if self.track_label_status:
                     is_labeled = patient_id in self.discovery.labeled_patients
+
+                # Only read header to get shape - no RAM used for pixel data
+                for ext in ['.nii.gz', '.nii']:
+                    path = self.discovery.images_dir / f"{patient_id}{ext}"
+                    if path.exists():
+                        img_nii = nib.load(str(path))
+                        num_slices = img_nii.shape[2]
+                        break
                 else:
-                    is_labeled = True
-                
-                # Load 3D volumes
-                img_vol = self.discovery.load_image(patient_id)
-                label_vol = self.discovery.load_label(patient_id)
-                
-                # Normalize image based on mode
-                if self.mode == "ct":
-                    img_vol = CTPreprocessor.apply_ct_window(img_vol)
-                elif self.mode == "zscore":
-                    img_vol = CTPreprocessor.normalize_zscore(img_vol)
-                else:  # "minmax" or default
-                    img_vol = CTPreprocessor.normalize_minmax(img_vol)
-                
-                # Extract 2D axial slices
-                slices = SliceExtractor.extract_slices(
-                    img_vol, label_vol,
-                    slice_thickness=self.slice_thickness,
-                    min_slice_coverage=self.min_slice_coverage
-                )
-                
-                # Accumulate slices with metadata
-                for img_2d, label_2d, z_idx in slices:
+                    continue
+
+                for z in range(0, num_slices, self.slice_thickness):
                     self.slices.append({
                         "patient_id": patient_id,
-                        "image": img_2d,  # (1, H, W) float32
-                        "label": label_2d,  # (H, W) int32
-                        "z_index": z_idx,
-                        "is_labeled": is_labeled  # Track label status for SSL
+                        "z_index": z,
+                        "is_labeled": is_labeled,
                     })
-                
+
                 loaded_count += 1
-            
             except Exception as e:
-                logger.warning(f"⚠ Error loading patient {patient_id}: {e}")
+                logger.warning(f"Error indexing {patient_id}: {e}")
                 error_count += 1
-                continue
-        
+
         logger.info(
-            f"Dataset loaded: {len(self.slices)} slices from {loaded_count} patients. "
+            f"Indexed {len(self.slices)} slices from {loaded_count} patients "
             f"({error_count} errors)"
         )
-        
-        if self.track_label_status:
-            labeled_slices = sum(1 for s in self.slices if s["is_labeled"])
-            logger.info(f"Labeled slices: {labeled_slices}/{len(self.slices)}")
-    
+
     def __len__(self) -> int:
-        """Return number of slices."""
         return len(self.slices)
-    
+
     def __getitem__(self, idx: int) -> Dict[str, torch.Tensor]:
-        """
-        Get a single slice with augmentation and format conversion.
-        
-        Args:
-            idx: Index of slice to retrieve
-            
-        Returns:
-            Dictionary containing:
-            - "image": (1, H, W) float32 tensor
-            - "label": (H, W) int64 tensor (for cross-entropy loss)
-            - "patient_id": Patient ID string
-            - "z_index": Z-index in original 3D volume
-            - "is_labeled": Boolean (if track_label_status=True)
-        """
-        slice_data = self.slices[idx]
-        
-        # Copy to avoid modifying cached data
-        img = slice_data["image"].copy()  # (1, H, W) float32
-        label = slice_data["label"].copy()  # (H, W) int32
-        
-        # Apply augmentation if provided
+        slice_info = self.slices[idx]
+        patient_id = slice_info["patient_id"]
+        z = slice_info["z_index"]
+
+        # Load volume on demand
+        img_vol = self.discovery.load_image(patient_id)
+        label_vol = self.discovery.load_label(patient_id)
+
+        # Normalize
+        if self.mode == "ct":
+            img_vol = CTPreprocessor.apply_ct_window(img_vol)
+        elif self.mode == "zscore":
+            img_vol = CTPreprocessor.normalize_zscore(img_vol)
+        else:
+            img_vol = CTPreprocessor.normalize_minmax(img_vol)
+
+        # Extract single slice
+        img_2d = img_vol[:, :, z].astype(np.float32)
+        label_2d = label_vol[:, :, z].astype(np.int32)
+
+        # Free the big volumes immediately
+        del img_vol, label_vol
+
+        # Add channel dim: (H, W) -> (1, H, W)
+        img_2d = img_2d[np.newaxis, :, :]
+
+        # Augmentation
         if self.transform is not None:
-            if isinstance(self.transform, (tuple, list)):
-                # Multiple transforms available - pick one randomly
+            if isinstance(self.transform, (list, tuple)):
                 aug = self.transform[int(np.random.randint(0, len(self.transform)))]
-                img = aug(img)
+                img_2d = aug(img_2d)
             else:
-                # Single transform
-                img = self.transform(img)
-        
-        # Ensure correct dtypes and convert to tensors
-        img = img.astype(np.float32)
-        label = label.astype(np.int32)
-        
-        img_tensor = torch.from_numpy(img).float()
-        label_tensor = torch.from_numpy(label).long()  # long for cross-entropy
-        
+                img_2d = self.transform(img_2d)
+
+        img_tensor = torch.from_numpy(img_2d.astype(np.float32)).float()
+        label_tensor = torch.from_numpy(label_2d).long()
+
         result = {
             "image": img_tensor,
             "label": label_tensor,
-            "patient_id": slice_data["patient_id"],
-            "z_index": slice_data["z_index"]
+            "patient_id": patient_id,
+            "z_index": z,
         }
-        
         if self.track_label_status:
-            result["is_labeled"] = slice_data["is_labeled"]
-        
+            result["is_labeled"] = slice_info["is_labeled"]
+
         return result
-    
+
     def get_label_distribution(self) -> Dict[int, int]:
-        """
-        Compute class distribution across all slices.
-        
-        Returns:
-            Dictionary mapping class_id -> count
-        """
-        distribution = {}
-        for slice_data in self.slices:
-            label = slice_data["label"]
-            unique, counts = np.unique(label, return_counts=True)
-            for u, c in zip(unique, counts):
-                distribution[int(u)] = distribution.get(int(u), 0) + c
-        return distribution
+        """Sample a few slices to estimate label distribution."""
+        dist: Dict[int, int] = {}
+        for i in range(min(50, len(self.slices))):
+            item = self[i]
+            for val in item["label"].unique().tolist():
+                dist[val] = dist.get(val, 0) + 1
+        return dist
