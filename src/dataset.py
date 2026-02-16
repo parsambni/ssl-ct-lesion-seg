@@ -48,14 +48,20 @@ class SliceDataset(Dataset):
                 if self.track_label_status:
                     is_labeled = patient_id in self.discovery.labeled_patients
 
+                # Try to find the image file with .nii.gz or .nii extension
+                img_path = None
                 for ext in ['.nii.gz', '.nii']:
                     path = self.discovery.images_dir / f"{patient_id}{ext}"
                     if path.exists():
-                        img_nii = nib.load(str(path))
-                        num_slices = img_nii.shape[2]
+                        img_path = path
                         break
-                else:
+                
+                # Skip this patient if no valid image file found
+                if img_path is None:
                     continue
+
+                img_nii = nib.load(str(img_path))
+                num_slices = img_nii.shape[2]
 
                 for z in range(0, num_slices, self.slice_thickness):
                     self.slices.append({
@@ -95,8 +101,6 @@ class SliceDataset(Dataset):
         img_2d = img_vol[:, :, z].astype(np.float32)
         label_2d = label_vol[:, :, z].astype(np.int32)
 
-        del img_vol, label_vol
-
         img_2d = img_2d[np.newaxis, :, :]
 
         if self.transform is not None:
@@ -121,9 +125,14 @@ class SliceDataset(Dataset):
         return result
 
     def get_label_distribution(self) -> Dict[int, int]:
-        """Sample a few slices to estimate label distribution."""
+        """Sample a few slices to estimate label distribution.
+        
+        Note: Due to lazy loading, this method loads a small number of full
+        volumes. Call sparingly to avoid unnecessary I/O.
+        """
         dist: Dict[int, int] = {}
-        for i in range(min(50, len(self.slices))):
+        sample_size = min(10, len(self.slices))
+        for i in range(sample_size):
             item = self[i]
             for val in item["label"].unique().tolist():
                 dist[val] = dist.get(val, 0) + 1
