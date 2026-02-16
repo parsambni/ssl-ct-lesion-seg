@@ -1,18 +1,19 @@
 # Semi-supervised Mean Teacher + Reliability-Aware Targeted Augmentation
-# Extends base.yaml and ssl_meanteacher.yaml
+# Extends base.yaml
 
 method: "ssl_targetaug"
 
 # SSL-specific
+ssl_mode: "meanteacher"
 train_mode: "ssl"
 ema_decay: 0.99
-consistency_lambda: 0.1
-consistency_rampup_epochs: 10
-pseudo_label_threshold: 0.9
-
-# Reliability-aware augmentation
-use_targeted_augmentation: true
-reliability_method: "entropy"  # "entropy", "maxprob", or "combined"
+lambda_consistency: 0.1
+rampup_epochs: 10
 confidence_threshold: 0.9
+lambda_pseudo: 0.1
+
+# Reliability-aware augmentation (core innovation)
+use_targeted_augmentation: true
+reliability_method: "entropy"
 min_augmentation_strength: 0.3
 max_augmentation_strength: 1.0

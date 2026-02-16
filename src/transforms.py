@@ -52,12 +52,13 @@ class StrongAugmentation:
     def __init__(self, patch_size: Tuple[int, int] = (256, 256)):
         self.patch_size = patch_size
     
-    def __call__(self, img: np.ndarray) -> np.ndarray:
+    def __call__(self, img: np.ndarray, strength: float = 1.0) -> np.ndarray:
         """
         Apply strong augmentation.
         
         Args:
             img: Image of shape (1, H, W)
+            strength: Augmentation strength in [0, 1], scales all transform parameters
             
         Returns:
             Augmented image of same shape
@@ -65,23 +66,24 @@ class StrongAugmentation:
         img = img.copy()
         H, W = img.shape[1], img.shape[2]
         
-        # Strong rotation (±30 degrees)
-        if np.random.rand() < 0.8:
-            angle = np.random.uniform(-30, 30)
+        # Strong rotation (±30 degrees scaled by strength)
+        if np.random.rand() < (0.8 * strength):
+            angle = np.random.uniform(-30, 30) * strength
             img[0] = ndimage.rotate(img[0], angle, order=1, reshape=False)
         
-        # Elastic deformation
-        if np.random.rand() < 0.5:
-            img = self._elastic_deform(img, alpha=30, sigma=5)
+        # Elastic deformation (alpha scaled by strength)
+        if np.random.rand() < (0.5 * strength):
+            img = self._elastic_deform(img, alpha=30 * strength, sigma=5)
         
-        # Gaussian blur using scipy
-        if np.random.rand() < 0.5:
-            sigma = np.random.choice([0.5, 1.0])
+        # Gaussian blur using scipy (sigma scaled by strength)
+        if np.random.rand() < (0.5 * strength):
+            sigma = np.random.choice([0.5, 1.0]) * strength
             img[0] = ndimage.gaussian_filter(img[0], sigma=sigma)
         
-        # Intensity variation
-        if np.random.rand() < 0.5:
-            intensity_factor = np.random.uniform(0.7, 1.3)
+        # Intensity variation (scaled by strength)
+        if np.random.rand() < (0.5 * strength):
+            intensity_range = 0.3 * strength  # 0.7-1.3 at full strength
+            intensity_factor = np.random.uniform(1.0 - intensity_range, 1.0 + intensity_range)
             img = np.clip(img * intensity_factor, 0, 1)
         
         # Horizontal and vertical flips
@@ -118,6 +120,53 @@ class StrongAugmentation:
         img[0] = ndimage.map_coordinates(img[0], coords, order=1, cval=0.0)
         
         return img
+
+
+class AdaptiveAugmentation:
+    """
+    Adaptive augmentation with confidence-based strength adjustment.
+    
+    Applies stronger augmentation to low-confidence samples.
+    """
+    
+    def __init__(
+        self, 
+        patch_size: Tuple[int, int] = (256, 256),
+        min_strength: float = 0.3,
+        max_strength: float = 1.0
+    ):
+        """
+        Args:
+            patch_size: Patch size for cropping
+            min_strength: Minimum augmentation strength (high confidence)
+            max_strength: Maximum augmentation strength (low confidence)
+        """
+        self.patch_size = patch_size
+        self.min_strength = min_strength
+        self.max_strength = max_strength
+        self.strong_aug = StrongAugmentation(patch_size)
+    
+    def __call__(self, img: np.ndarray, confidence: float = None) -> np.ndarray:
+        """
+        Apply adaptive augmentation.
+        
+        Args:
+            img: Image of shape (1, H, W)
+            confidence: Teacher confidence in [0, 1]. If None, uses max_strength
+            
+        Returns:
+            Augmented image of same shape
+        """
+        # Compute strength based on confidence
+        if confidence is None:
+            strength = self.max_strength
+        else:
+            # Invert confidence: low confidence → high strength
+            inverse_confidence = 1.0 - confidence
+            strength = self.min_strength + inverse_confidence * (self.max_strength - self.min_strength)
+        
+        # Apply strong augmentation with computed strength
+        return self.strong_aug(img, strength=strength)
 
 
 class TargetedBoundaryAugmentation:

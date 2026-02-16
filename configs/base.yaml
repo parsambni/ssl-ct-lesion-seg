@@ -1,6 +1,6 @@
 base_channels: 16
 batch_size: 2
-data_root: /content/dataset/Task08_HepaticVessel
+data_root: /content/dataset/Task07_Pancreas
 deterministic: true
 experiment_name: baseline
 image_norm: ct
@@ -10,7 +10,7 @@ log_interval: 10
 model: unet2d
 num_epochs: 30
 optimizer: adam
-out_channels: 2
+out_channels: 3
 output_dir: runs
 patch_size:
 - 256
