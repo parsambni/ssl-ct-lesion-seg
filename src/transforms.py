@@ -92,7 +92,7 @@ class StrongAugmentation:
         if np.random.rand() < 0.5:
             img = np.flip(img, axis=1)
         
-        return img
+        return img.copy()
     
     def _elastic_deform(self, img: np.ndarray, alpha: float = 30, sigma: float = 5) -> np.ndarray:
         """Apply elastic deformation using scipy."""
@@ -112,12 +112,12 @@ class StrongAugmentation:
         
         # Create meshgrid and apply displacement
         x, y = np.meshgrid(np.arange(W), np.arange(H))
-        x_new = np.clip((x + dx).astype(np.float32), 0, W - 1)
-        y_new = np.clip((y + dy).astype(np.float32), 0, H - 1)
+        x_new = np.clip(x + dx, 0, W - 1).astype(np.float64)
+        y_new = np.clip(y + dy, 0, H - 1).astype(np.float64)
         
         # Remap using scipy map_coordinates
-        coords = np.array([y_new, x_new])
-        img[0] = ndimage.map_coordinates(img[0], coords, order=1, cval=0.0)
+        # map_coordinates expects coordinates as list [indices_dim0, indices_dim1]
+        img[0] = ndimage.map_coordinates(img[0], [y_new, x_new], order=1, mode='constant', cval=0.0)
         
         return img
 
