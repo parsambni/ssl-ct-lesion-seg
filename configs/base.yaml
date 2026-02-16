@@ -1,5 +1,5 @@
-base_channels: 16
-batch_size: 2
+base_channels: 32
+batch_size: 8
 data_root: /content/dataset/Task08_HepaticVessel
 deterministic: true
 experiment_name: baseline
@@ -18,7 +18,7 @@ patch_size:
 save_interval: 5
 scheduler: cosine
 seed: 42
-slice_thickness: 3
+slice_thickness: 1
 smoke_mode: false
 smoke_samples: 2
 test_ratio: 0.1
