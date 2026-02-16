@@ -149,6 +149,8 @@ def test_slice_dataset_normalization_modes(synthetic_dataset):
         mode="zscore"
     )
     item_zscore = dataset_zscore[0]
+    # Z-score normalization should produce values within reasonable range
+    # CTPreprocessor clips to [-3, 3] then rescales to [0, 1]
     assert item_zscore["image"].min() >= 0.0
     assert item_zscore["image"].max() <= 1.0
 

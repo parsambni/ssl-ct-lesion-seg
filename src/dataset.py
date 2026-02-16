@@ -99,9 +99,6 @@ class SliceDataset(Dataset):
         img_2d = img_vol[:, :, z].astype(np.float32)
         label_2d = label_vol[:, :, z].astype(np.int32)
 
-        # Free the big volumes immediately
-        del img_vol, label_vol
-
         # Add channel dim: (H, W) -> (1, H, W)
         img_2d = img_2d[np.newaxis, :, :]
 
@@ -128,9 +125,11 @@ class SliceDataset(Dataset):
         return result
 
     def get_label_distribution(self) -> Dict[int, int]:
-        """Sample a few slices to estimate label distribution."""
+        """Sample slices randomly to estimate label distribution."""
         dist: Dict[int, int] = {}
-        for i in range(min(50, len(self.slices))):
+        sample_size = min(50, len(self.slices))
+        sample_indices = np.random.choice(len(self.slices), sample_size, replace=False)
+        for i in sample_indices:
             item = self[i]
             for val in item["label"].unique().tolist():
                 dist[val] = dist.get(val, 0) + 1

@@ -35,7 +35,7 @@ class TrainEngine:
         # AMP: only when running on CUDA
         self.use_amp = (device == "cuda" and torch.cuda.is_available())
         if self.use_amp:
-            self.scaler = torch.amp.GradScaler("cuda")
+            self.scaler = torch.cuda.amp.GradScaler()
             logger.info("AMP enabled (float16)")
         else:
             self.scaler = None
@@ -61,7 +61,7 @@ class TrainEngine:
             self.optimizer.zero_grad()
 
             if self.use_amp:
-                with torch.amp.autocast("cuda"):
+                with torch.cuda.amp.autocast():
                     logits = self.model(images)
                     loss = loss_fn(logits, labels)
                 self.scaler.scale(loss).backward()
@@ -112,7 +112,7 @@ class TrainEngine:
                 labels = batch["label"].to(self.device)
 
                 if self.use_amp:
-                    with torch.amp.autocast("cuda"):
+                    with torch.cuda.amp.autocast():
                         logits = self.model(images)
                         loss = loss_fn(logits, labels)
                 else:
