@@ -79,7 +79,7 @@ def main():
     )
     if cfg.get("smoke_mode"):
         slices.slices = slices.slices[:cfg.get("smoke_samples", 2)]
-
+ 
     train_size = int(cfg.get("train_ratio", 0.8) * len(slices))
     val_size = len(slices) - train_size
     if val_size == 0:
@@ -92,8 +92,8 @@ def main():
     )
 
     bs = cfg.get("batch_size", 8)
-    train_loader = DataLoader(train_data, batch_size=bs, shuffle=True, num_workers=0)
-    val_loader = DataLoader(val_data, batch_size=bs, shuffle=False, num_workers=0)
+    train_loader = DataLoader(train_data,batch_size=bs,shuffle=True,num_workers=4,pin_memory=True)
+    val_loader = DataLoader(val_data,batch_size=bs,shuffle=False,num_workers=4,pin_memory=True)
 
     # Model/optim
     num_classes = discovery.num_classes
@@ -188,3 +188,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
