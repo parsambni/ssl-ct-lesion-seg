@@ -1,6 +1,7 @@
 base_channels: 16
-batch_size: 2
-data_root: /content/dataset/Task08_HepaticVessel
+batch_size: 4
+data_root: ../dataset/Task08_HepaticVessel
+num_workers: 4
 deterministic: true
 experiment_name: baseline
 image_norm: ct
@@ -13,14 +14,14 @@ optimizer: adam
 out_channels: 2
 output_dir: runs
 patch_size:
-- 256
-- 256
+- 192
+- 192
 save_interval: 5
 scheduler: cosine
 seed: 42
 slice_thickness: 3
 smoke_mode: false
-smoke_samples: 2
+smoke_samples: 50
 test_ratio: 0.1
 train_ratio: 0.8
 val_ratio: 0.1

@@ -49,10 +49,8 @@ class DiceLoss(nn.Module):
             intersection = (pred_c * targ_c).sum()
             union = (pred_c + targ_c).sum()
             
-            if union == 0:
-                dice = torch.tensor(1.0, device=logits.device)
-            else:
-                dice = 1.0 - (2 * intersection + self.smooth) / (union + self.smooth)
+            dice = 1.0 - (2 * intersection + self.smooth) / (union + self.smooth)
+
             
             dice_losses.append(dice)
         

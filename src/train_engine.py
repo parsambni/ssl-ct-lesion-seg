@@ -32,13 +32,11 @@ class TrainEngine:
         self.train_losses = []
         self.val_metrics = []
 
-        self.use_amp = (device == "cuda" and torch.cuda.is_available())
-        if self.use_amp:
-            self.scaler = torch.amp.GradScaler("cuda")
-            logger.info("AMP enabled (float16)")
-        else:
-            self.scaler = None
-            logger.info("AMP disabled (CPU mode)")
+        # Disable AMP completely (for stability)
+        self.use_amp = False
+        self.scaler = None
+        logger.info("AMP disabled (forced off for stability)")
+
 
     def train_epoch(
         self,

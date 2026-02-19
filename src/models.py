@@ -7,20 +7,20 @@ import torch.nn.functional as F
 
 
 class ConvBlock(nn.Module):
-    """Double convolution block: Conv-BN-ReLU-Conv-BN-ReLU."""
-    
+    """Double convolution block: Conv-IN-ReLU-Conv-IN-ReLU."""
+
     def __init__(self, in_channels: int, out_channels: int):
         super().__init__()
         self.conv1 = nn.Conv2d(in_channels, out_channels, kernel_size=3, padding=1)
-        self.bn1 = nn.BatchNorm2d(out_channels)
+        self.norm1 = nn.InstanceNorm2d(out_channels, affine=True)
         self.relu = nn.ReLU(inplace=True)
-        
+
         self.conv2 = nn.Conv2d(out_channels, out_channels, kernel_size=3, padding=1)
-        self.bn2 = nn.BatchNorm2d(out_channels)
-    
+        self.norm2 = nn.InstanceNorm2d(out_channels, affine=True)
+
     def forward(self, x):
-        x = self.relu(self.bn1(self.conv1(x)))
-        x = self.relu(self.bn2(self.conv2(x)))
+        x = self.relu(self.norm1(self.conv1(x)))
+        x = self.relu(self.norm2(self.conv2(x)))
         return x
 
 
