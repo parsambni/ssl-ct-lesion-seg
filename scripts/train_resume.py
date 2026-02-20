@@ -19,9 +19,10 @@ from src.utils import (
 from src.data import DatasetDiscovery
 from src.dataset import SliceDataset
 from src.models import UNet2D
-from src.losses import DiceLoss
 from src.train_engine import TrainEngine, MetricsLogger
 from src.transforms import WeakAugmentation
+from src.losses import DiceLoss, CombinedLoss, WeightedCrossEntropyLoss
+from torch.utils.data import WeightedRandomSampler
 from src.checkpointing import save_full_checkpoint, load_full_checkpoint
 
 
@@ -91,9 +92,16 @@ def main():
         generator=torch.Generator().manual_seed(cfg["seed"])
     )
 
-    bs = cfg.get("batch_size", 8)
-    train_loader = DataLoader(train_data,batch_size=bs,shuffle=True,num_workers=4,pin_memory=True)
-    val_loader = DataLoader(val_data,batch_size=bs,shuffle=False,num_workers=4,pin_memory=True)
+    weights = []
+    for idx in range(len(train_data)):
+        sample = train_data[idx]
+        has_lesion = (sample["label"].numpy() > 0).any()
+        weights.append(10.0 if has_lesion else 1.0)
+
+    sampler = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
+
+    train_loader = DataLoader(train_data, batch_size=bs, sampler=sampler, num_workers=4, pin_memory=True)
+    val_loader   = DataLoader(val_data, batch_size=bs, shuffle=False, num_workers=4, pin_memory=True)
 
     # Model/optim
     num_classes = discovery.num_classes
@@ -104,6 +112,9 @@ def main():
         dropout=cfg.get("dropout", 0.1)
     ).to(device)
     logger.info(f"Model params: {count_parameters(model):,}")
+
+    ce_weights = torch.tensor([0.2, 0.4, 1.0], device=device)
+    loss_fn = CombinedLoss(dice_weight=0.5, ce_weight=0.5, ce_weights=ce_weights)
 
     lr = cfg.get("learning_rate", 1e-4)
     num_epochs = cfg.get("num_epochs", 50)
