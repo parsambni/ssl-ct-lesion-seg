@@ -38,8 +38,8 @@ def evaluate_model(checkpoint_path: str, data_root: str, test_ids: list, device:
     logger = logging.getLogger(__name__)
     
     # Load model
-    model = UNet2D(in_channels=1, out_channels=2, base_channels=32)
-    checkpoint = torch.load(checkpoint_path, map_location=device)
+    model = UNet2D(in_channels=1, out_channels=3, base_channels=16)
+    checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
     model.load_state_dict(checkpoint["model_state_dict"])
     model = model.to(device)
     model.eval()
