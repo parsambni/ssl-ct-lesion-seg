@@ -92,6 +92,7 @@ def main():
         generator=torch.Generator().manual_seed(cfg["seed"])
     )
 
+    bs = cfg.get("batch_size", 16)
     weights = []
     for idx in range(len(train_data)):
         sample = train_data[idx]
