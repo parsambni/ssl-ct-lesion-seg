@@ -1,7 +1,7 @@
 base_channels: 16
 batch_size: 6
 data_root: ../dataset/Task08_HepaticVessel
-num_workers: 8
+num_workers: 10
 deterministic: false
 experiment_name: baseline
 image_norm: ct
