@@ -92,22 +92,6 @@ class WeightedCrossEntropyLoss(nn.Module):
         
         return self.ce_loss(logits_flat, targets_flat)
 
-class CombinedLoss(nn.Module):
-    """
-    Combine Dice loss and weighted cross-entropy loss.
-    """
-    def __init__(self, dice_weight=0.5, ce_weight=0.5, ce_weights=None):
-        super().__init__()
-        self.dice = DiceLoss()
-        self.ce = WeightedCrossEntropyLoss(class_weights=ce_weights)
-        self.dice_weight = dice_weight
-        self.ce_weight = ce_weight
-
-    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
-        dice_loss = self.dice(logits, targets)
-        ce_loss = self.ce(logits, targets)
-        return self.dice_weight * dice_loss + self.ce_weight * ce_loss
-
 
 class ConfidenceGatedPseudoLoss(nn.Module):
     """
@@ -221,5 +205,3 @@ class ConsistencyLoss(nn.Module):
             raise ValueError(f"Unknown method: {self.method}")
         
         return loss
-
-

@@ -8,14 +8,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import torch
-from torch.utils.data import DataLoader, random_split, WeightedRandomSampler
+from torch.utils.data import DataLoader, random_split
 
 from src.utils import (set_seed, set_deterministic, load_config, merge_configs,
                        setup_logging, save_config, get_device, count_parameters)
 from src.data import DatasetDiscovery
 from src.dataset import SliceDataset
 from src.models import UNet2D
-from src.losses import DiceLoss, ConsistencyLoss, CombinedLoss, WeightedCrossEntropyLoss
+from src.losses import DiceLoss, ConsistencyLoss
 from src.metrics import SegmentationMetrics
 from src.transforms import WeakAugmentation, StrongAugmentation
 from src.ssl import MeanTeacher, MeanTeacherLoss
@@ -85,17 +85,9 @@ def main():
         slices, [train_size, val_size],
         generator=torch.Generator().manual_seed(cfg["seed"])
     )
- 
-    weights = []
-    for idx in range(len(train_data)):
-        label = train_data[idx]["label"]
-        has_lesion = (label.numpy() > 0).any()
-        weights.append(10.0 if has_lesion else 1.0)
-
-    sampler = WeightedRandomSampler(weights, num_samples=len(weights), replacement=True)
-
-    train_loader = DataLoader(train_data, batch_size=bs, sampler=sampler, num_workers=0)
-    val_loader   = DataLoader(val_data,   batch_size=bs, shuffle=False, num_workers=0)
+    bs = cfg.get("batch_size", 8)
+    train_loader = DataLoader(train_data, batch_size=bs, shuffle=True, num_workers=0)
+    val_loader = DataLoader(val_data, batch_size=bs, shuffle=False, num_workers=0)
     logger.info(f"Train: {len(train_loader)}, Val: {len(val_loader)} batches")
 
     # Model — use out_channels + base_channels (NOT num_classes/init_filters)
@@ -115,8 +107,7 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
 
     # Loss
-    ce_weights = torch.tensor([0.2, 0.4, 1.0], device=device)
-    loss_fn = CombinedLoss(dice_weight=0.5, ce_weight=0.5, ce_weights=ce_weights)
+    dice_loss = DiceLoss()
 
     # MetricsLogger — pass log_path (NOT output_dir)
     metrics_csv = str(run_dir / "metrics.csv")
@@ -135,8 +126,8 @@ def main():
         # For SSL we'd ideally use SSLTrainEngine with separate loaders,
         # but for now use supervised engine on labeled data
         for epoch in range(num_epochs):
-            train_m = engine.train_epoch(train_loader, loss_fn, epoch)
-            val_m = engine.evaluate(val_loader, loss_fn, epoch=epoch)
+            train_m = engine.train_epoch(train_loader, dice_loss, epoch)
+            val_m = engine.evaluate(val_loader, dice_loss, epoch=epoch)
             metrics_logger.log_metrics({**train_m, **val_m}, step=epoch)
 
             if (epoch + 1) % 5 == 0 or epoch == num_epochs - 1:

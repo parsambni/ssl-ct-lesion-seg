@@ -1,3 +1,4 @@
+#!/usr/bin/env python3
 """
 eval.py: Evaluation on test set with per-lesion size stratification.
 """
@@ -70,13 +71,10 @@ def evaluate_model(checkpoint_path: str, data_root: str, test_ids: list, device:
             labels_np = labels.cpu().numpy()
             
             for i in range(preds.shape[0]):
-                if (labels_np[i] == 1).sum() == 0:
-                    continue
                 dice = SegmentationMetrics.dice_score(preds[i], labels_np[i], class_id=1)
                 jaccard = SegmentationMetrics.jaccard_score(preds[i], labels_np[i], class_id=1)
                 sens = SegmentationMetrics.sensitivity(preds[i], labels_np[i], class_id=1)
                 spec = SegmentationMetrics.specificity(preds[i], labels_np[i], class_id=1)
-                
                 
                 all_dice.append(dice)
                 all_jaccard.append(jaccard)
