@@ -90,9 +90,43 @@ def main():
         slices, [train_size, val_size],
         generator=torch.Generator().manual_seed(cfg["seed"])
     )
+    # ===== DEBUG: Check lesion distribution =====
+    train_lesion = 0
+    for i in range(len(train_data)):
+        if (train_data[i]["label"].numpy() > 0).any():
+            train_lesion += 1
+
+    val_lesion = 0
+    for i in range(len(val_data)):
+        if (val_data[i]["label"].numpy() > 0).any():
+            val_lesion += 1
+
+    print("Total train slices:", len(train_data))
+    print("Train lesion slices:", train_lesion)
+
+    print("Total val slices:", len(val_data))
+    print("Val lesion slices:", val_lesion)
+    # ============================================
+
 
     bs = cfg.get("batch_size", 8)
-    train_loader = DataLoader(train_data,batch_size=bs,shuffle=True,num_workers=4,pin_memory=True)
+    from torch.utils.data import WeightedRandomSampler
+
+    weights = []
+    for idx in range(len(train_data)):
+        sample = train_data[idx]
+        has_lesion = (sample["label"].numpy() > 0).any()
+        weights.append(20.0 if has_lesion else 1.0)   # ← این عدد مهمه
+
+    sampler = WeightedRandomSampler(weights,
+                                num_samples=len(weights),
+                                replacement=True)
+
+    train_loader = DataLoader(train_data,
+                          batch_size=bs,
+                          sampler=sampler,
+                          num_workers=4,
+                          pin_memory=True)
     val_loader = DataLoader(val_data,batch_size=bs,shuffle=False,num_workers=4,pin_memory=True)
 
     # Model/optim
