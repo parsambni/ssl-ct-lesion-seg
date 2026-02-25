@@ -67,18 +67,8 @@ def evaluate_model(checkpoint_path: str, data_root: str, test_ids: list, device:
             labels = batch["label"].to(device)
             
             logits = model(images)
-            probs = torch.softmax(logits, dim=1)
-
-            # چون out_channels=3 هست:
-            # کلاس 0 = background
-            # کلاس 1 = vessel
-            # کلاس 2 = شاید چیز دیگه
-
-            vessel_prob = probs[:, 1, :, :]  # کلاس vessel
-
-            preds = (vessel_prob > 0.3).long().cpu().numpy()
+            preds = logits.argmax(dim=1).cpu().numpy()
             labels_np = labels.cpu().numpy()
-
             
             for i in range(preds.shape[0]):
                 dice = SegmentationMetrics.dice_score(preds[i], labels_np[i], class_id=1)
