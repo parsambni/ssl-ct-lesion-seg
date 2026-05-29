@@ -1,9 +1,12 @@
 """
 Losses: Dice loss, cross-entropy, and weighted combinations.
 """
+from __future__ import annotations
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+from typing import Optional, Sequence, Dict, Any
+import warnings
 
 
 class DiceLoss(nn.Module):
@@ -91,6 +94,86 @@ class WeightedCrossEntropyLoss(nn.Module):
         targets_flat = targets.reshape(-1)
         
         return self.ce_loss(logits_flat, targets_flat)
+
+
+class DiceCELoss(nn.Module):
+    """Dice + (weighted) cross-entropy loss."""
+
+    def __init__(
+        self,
+        dice_weight: float = 1.0,
+        ce_weight: float = 1.0,
+        class_weights: Optional[torch.Tensor] = None
+    ):
+        super().__init__()
+        self.dice_weight = float(dice_weight)
+        self.ce_weight = float(ce_weight)
+        self.dice = DiceLoss()
+        self.ce = nn.CrossEntropyLoss(weight=class_weights, reduction="mean")
+
+    def forward(self, logits: torch.Tensor, targets: torch.Tensor) -> torch.Tensor:
+        dice_loss = self.dice(logits, targets)
+        ce_loss = self.ce(logits, targets)
+        return self.dice_weight * dice_loss + self.ce_weight * ce_loss
+
+
+def _resolve_class_weights(
+    cfg: Dict[str, Any],
+    num_classes: int,
+    device: torch.device
+) -> Optional[torch.Tensor]:
+    class_weights = cfg.get("class_weights")
+    foreground_weight = cfg.get("foreground_weight")
+
+    if class_weights is None and foreground_weight is not None:
+        if num_classes != 2:
+            warnings.warn(
+                "foreground_weight is only supported for binary segmentation; "
+                "ignoring foreground_weight."
+            )
+        else:
+            class_weights = [1.0, float(foreground_weight)]
+
+    if class_weights is None:
+        return None
+
+    if not isinstance(class_weights, Sequence):
+        warnings.warn("class_weights must be a sequence; ignoring invalid value.")
+        return None
+
+    if len(class_weights) != num_classes:
+        warnings.warn(
+            f"class_weights length {len(class_weights)} does not match num_classes "
+            f"{num_classes}; ignoring class_weights."
+        )
+        return None
+
+    return torch.tensor(class_weights, dtype=torch.float32, device=device)
+
+
+def build_supervised_loss(
+    cfg: Dict[str, Any],
+    num_classes: int,
+    device: torch.device
+) -> nn.Module:
+    """Factory for supervised loss based on config."""
+    loss_type = (cfg.get("loss_type") or "dice").lower()
+    dice_weight = cfg.get("dice_weight", 1.0)
+    ce_weight = cfg.get("ce_weight", 1.0)
+    class_weights = _resolve_class_weights(cfg, num_classes, device)
+
+    if loss_type == "dice":
+        return DiceLoss()
+    if loss_type in ("dice_ce", "dice+ce", "dice-ce"):
+        return DiceCELoss(
+            dice_weight=dice_weight,
+            ce_weight=ce_weight,
+            class_weights=class_weights
+        )
+    if loss_type in ("ce", "cross_entropy", "cross-entropy"):
+        return nn.CrossEntropyLoss(weight=class_weights, reduction="mean")
+
+    raise ValueError(f"Unknown loss_type: {loss_type}")
 
 
 class ConfidenceGatedPseudoLoss(nn.Module):

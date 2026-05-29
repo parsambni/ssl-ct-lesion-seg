@@ -7,3 +7,8 @@ method: "supervised"
 train_mode: "supervised"
 num_labeled_epochs: 50
 
+# Imbalance-aware supervised loss
+loss_type: dice_ce
+dice_weight: 1.0
+ce_weight: 1.0
+foreground_weight: 20.0
