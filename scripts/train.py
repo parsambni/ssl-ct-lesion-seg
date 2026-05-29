@@ -15,7 +15,7 @@ from src.utils import (set_seed, set_deterministic, load_config, merge_configs,
 from src.data import DatasetDiscovery
 from src.dataset import SliceDataset
 from src.models import UNet2D
-from src.losses import DiceLoss, ConsistencyLoss
+from src.losses import ConsistencyLoss, build_supervised_loss
 from src.metrics import SegmentationMetrics
 from src.transforms import WeakAugmentation, StrongAugmentation
 from src.ssl import MeanTeacher, MeanTeacherLoss
@@ -107,7 +107,7 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
 
     # Loss
-    dice_loss = DiceLoss()
+    supervised_loss = build_supervised_loss(cfg, num_classes=num_classes, device=device)
 
     # MetricsLogger — pass log_path (NOT output_dir)
     metrics_csv = str(run_dir / "metrics.csv")
@@ -126,8 +126,8 @@ def main():
         # For SSL we'd ideally use SSLTrainEngine with separate loaders,
         # but for now use supervised engine on labeled data
         for epoch in range(num_epochs):
-            train_m = engine.train_epoch(train_loader, dice_loss, epoch)
-            val_m = engine.evaluate(val_loader, dice_loss, epoch=epoch)
+            train_m = engine.train_epoch(train_loader, supervised_loss, epoch)
+            val_m = engine.evaluate(val_loader, supervised_loss, epoch=epoch)
             metrics_logger.log_metrics({**train_m, **val_m}, step=epoch)
 
             if (epoch + 1) % 5 == 0 or epoch == num_epochs - 1:
@@ -146,8 +146,8 @@ def main():
 
         best_val_loss = float('inf')
         for epoch in range(num_epochs):
-            train_m = engine.train_epoch(train_loader, dice_loss, epoch)
-            val_m = engine.evaluate(val_loader, dice_loss, epoch=epoch)
+            train_m = engine.train_epoch(train_loader, supervised_loss, epoch)
+            val_m = engine.evaluate(val_loader, supervised_loss, epoch=epoch)
             metrics_logger.log_metrics({**train_m, **val_m}, step=epoch)
 
             if (epoch + 1) % 5 == 0 or epoch == num_epochs - 1:

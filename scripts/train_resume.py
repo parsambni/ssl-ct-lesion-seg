@@ -19,7 +19,7 @@ from src.utils import (
 from src.data import DatasetDiscovery
 from src.dataset import SliceDataset
 from src.models import UNet2D
-from src.losses import DiceLoss
+from src.losses import build_supervised_loss
 from src.train_engine import TrainEngine, MetricsLogger
 from src.transforms import WeakAugmentation
 from src.checkpointing import save_full_checkpoint, load_full_checkpoint
@@ -111,7 +111,7 @@ def main():
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
 
     engine = TrainEngine(model, optimizer, device, scheduler)
-    loss_fn = DiceLoss()
+    loss_fn = build_supervised_loss(cfg, num_classes=num_classes, device=device)
 
     # Logging
     metrics_csv = str(run_dir / "metrics.csv")
@@ -188,4 +188,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
