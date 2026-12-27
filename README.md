@@ -450,7 +450,6 @@ runs/
     ├── epoch_5.pt               # Periodic checkpoints
     └── epoch_10.pt
 ```
-
 ## Code Style & Documentation
 
 - **Minimal codebase**: ~500-600 lines per module
