@@ -482,6 +482,4 @@ This is an academic research codebase. Contributions welcome for:
 - Performance optimizations
 For questions or issues, open an issue on the repository.
 
----
 
-**Note**: This repository prioritizes **clarity and reproducibility** over performance. Every design choice favors readable, understandable code suitable for academic publication.
