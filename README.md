@@ -481,11 +481,6 @@ This is an academic research codebase. Contributions welcome for:
 - Additional augmentation strategies
 - Performance optimizations
 
-## License
-
-This code is provided as-is for academic research purposes.
-
-## Contact
 
 For questions or issues, open an issue on the repository.
 
