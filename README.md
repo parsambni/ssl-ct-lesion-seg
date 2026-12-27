@@ -480,8 +480,6 @@ This is an academic research codebase. Contributions welcome for:
 - Distributed training support
 - Additional augmentation strategies
 - Performance optimizations
-
-
 For questions or issues, open an issue on the repository.
 
 ---
